@@ -363,3 +363,12 @@ package.targets.append(
         path: "Sources/Integration"
     )
 )
+
+// --- PoC: ext4 reader OOB (added for security advisory evidence) ---
+package.targets.append(
+    .executableTarget(
+        name: "ext4poc",
+        dependencies: ["ContainerizationEXT4"],
+        path: "Sources/ext4poc"
+    )
+)

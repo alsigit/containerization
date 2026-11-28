@@ -1,0 +1,74 @@
+name: ext4-oob-poc
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "**" ]
+
+jobs:
+  poc:
+    runs-on: ubuntu-latest
+    container: swift:6.0
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build + recording deps
+        run: |
+          apt-get update
+          apt-get install -y libarchive-dev liblzma-dev zlib1g-dev libzstd-dev pkg-config asciinema curl
+
+      - name: Toolchain info
+        run: |
+          swift --version 2>&1 | tee toolchain.txt
+          uname -a | tee -a toolchain.txt
+
+      # Build once so the recordings capture only the run (not the long compile).
+      - name: Build PoC
+        run: swift build --product ext4poc 2>&1 | tee build.log
+
+      - name: Fetch agg (asciinema -> gif)
+        continue-on-error: true
+        run: |
+          curl -sSL -o /usr/local/bin/agg \
+            https://github.com/asciinema/agg/releases/download/v1.5.0/agg-x86_64-unknown-linux-gnu
+          chmod +x /usr/local/bin/agg
+
+      # Each variant ABORTS on success (that is the PoC). Record the terminal to a
+      # replayable .cast, keep the text log, and best-effort render a GIF.
+      - name: PoC A - dir-entry record_length
+        continue-on-error: true
+        run: |
+          asciinema rec -c "swift run --skip-build ext4poc A" poc-A.cast || true
+          swift run --skip-build ext4poc A 2>&1 | tee poc-A.log || true
+          agg poc-A.cast poc-A.gif || true
+
+      - name: PoC B - dir-entry name_length
+        continue-on-error: true
+        run: |
+          asciinema rec -c "swift run --skip-build ext4poc B" poc-B.cast || true
+          swift run --skip-build ext4poc B 2>&1 | tee poc-B.log || true
+          agg poc-B.cast poc-B.gif || true
+
+      - name: PoC C - extent-header entries
+        continue-on-error: true
+        run: |
+          asciinema rec -c "swift run --skip-build ext4poc C" poc-C.cast || true
+          swift run --skip-build ext4poc C 2>&1 | tee poc-C.log || true
+          agg poc-C.cast poc-C.gif || true
+
+      - name: Show results
+        run: |
+          echo "===== A ====="; cat poc-A.log || true
+          echo "===== B ====="; cat poc-B.log || true
+          echo "===== C ====="; cat poc-C.log || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ext4-oob-evidence
+          path: |
+            poc-*.log
+            poc-*.cast
+            poc-*.gif
+            build.log
+            toolchain.txt
